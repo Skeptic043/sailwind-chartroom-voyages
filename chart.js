@@ -180,6 +180,9 @@ export function drawChart(frame, options) {
     // Islands.
     const landPaths = [];
     for (const { island, lat, lon } of islands) {
+      const size = Math.max(island.bounds.maxLon - island.bounds.minLon, island.bounds.maxLat - island.bounds.minLat) * scale;
+      // Fade the waterline halo out when zoomed out so small islands stay crisp instead of glowing.
+      const waterline = Math.min(compact ? 3 : 4.5, Math.max(0, (size - 6) * 0.22));
       for (const shape of island.shapes) {
         if (shape.kind !== 0) continue;
         const path = new Path2D();
@@ -192,16 +195,17 @@ export function drawChart(frame, options) {
           path.closePath();
         }
         landPaths.push(path);
-        context.strokeStyle = colour("--chart-waterline");
-        context.lineWidth = compact ? 3 : 4.5;
-        context.stroke(path);
+        if (waterline >= 0.5) {
+          context.strokeStyle = colour("--chart-waterline");
+          context.lineWidth = waterline;
+          context.stroke(path);
+        }
         context.fillStyle = colour("--chart-land");
         context.fill(path, "evenodd");
         context.strokeStyle = colour("--chart-coast");
-        context.lineWidth = 0.9;
+        context.lineWidth = Math.min(0.9, Math.max(0.35, size * 0.12));
         context.stroke(path);
       }
-      const size = Math.max(island.bounds.maxLon - island.bounds.minLon, island.bounds.maxLat - island.bounds.minLat) * scale;
       if (size < 2) {
         context.fillStyle = colour("--chart-coast");
         context.beginPath();
