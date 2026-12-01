@@ -77,8 +77,12 @@ export function drawChart(frame, options) {
   const inside = (lat, lon) => (!limit || (lat >= limit.minLat && lat <= limit.maxLat && lon >= limit.minLon && lon <= limit.maxLon))
     && !secrets.some((entry) => Math.hypot(entry.lat - lat, entry.lon - lon) < SECRET_RADIUS_DEG);
   // The heatmap's grids from coarse to fine, each with the cells shown and their counts.
-  const levels = heatmap.levels.map(({ cellDegrees, cells }) => {
-    const shown = Object.entries(cells).map(([key, count]) => {
+  const levels = heatmap.levels.map(({ cellDegrees, cells, spoilerCells }) => {
+    const merged = { ...cells };
+    if (spoilers && spoilerCells) {
+      for (const [key, count] of Object.entries(spoilerCells)) merged[key] = (merged[key] ?? 0) + count;
+    }
+    const shown = Object.entries(merged).map(([key, count]) => {
       const [row, column] = key.split(",").map(Number);
       return { key, lat: row * cellDegrees, lon: column * cellDegrees, count };
     }).filter((cell) => inside(cell.lat + cellDegrees / 2, cell.lon + cellDegrees / 2));

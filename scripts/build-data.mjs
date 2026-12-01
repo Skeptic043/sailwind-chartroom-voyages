@@ -3,7 +3,17 @@
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { buildHeatmap } from "../lib/heatmap.mjs";
+import { ISLANDS } from "../lib/islands.mjs";
 import { generatorLink, scrambledIslands } from "../lib/world.mjs";
+
+const ISLAND_BY_ID = new Map(ISLANDS.map((island) => [island.id, island]));
+function heatmapIslands(placed) {
+  if (!placed) return ISLANDS;
+  return placed.map((entry) => {
+    const base = ISLAND_BY_ID.get(entry.id);
+    return { id: entry.id, lat: entry.lat, lon: entry.lon, secret: base?.secret === true, reachDeg: base?.reachDeg ?? 0 };
+  });
+}
 
 const base = () => process.env.VOYAGES_ROOT ? pathToFileURL(`${process.env.VOYAGES_ROOT}/`) : new URL("../", import.meta.url);
 const NM_PER_DEGREE = 140;
@@ -63,6 +73,7 @@ export async function buildData() {
   const featured = await jsonFiles("worlds/");
   const keys = new Set([...await folders("voyages/"), ...featured.map((world) => world.key), ...courses.map((course) => course.world)]);
   const worlds = [];
+  const islandsByWorld = new Map();
   for (const key of keys) {
     const voyages = await jsonFiles(`voyages/${key}/`);
     const feature = featured.find((world) => world.key === key);
@@ -77,12 +88,15 @@ export async function buildData() {
       courses: courses.filter((course) => course.world === key).map((course) => course.id),
       generatorLink: settings ? generatorLink(settings) : null
     };
+    const placedIslands = settings?.kind === "scrambled" ? scrambledIslands(settings) : null;
+    const worldIslands = heatmapIslands(placedIslands);
+    islandsByWorld.set(key, worldIslands);
     worlds.push(entry);
     await write(`data/worlds/${key}.json`, {
       ...entry,
-      heatmap: buildHeatmap(voyages),
+      heatmap: buildHeatmap(voyages, worldIslands),
       // A Scrambled Seas world's islands, where it put them; vanilla uses the island catalog.
-      islands: settings?.kind === "scrambled" ? scrambledIslands(settings) : null,
+      islands: placedIslands,
       voyageList: voyages.map((voyage) => voyageSummary(voyage, key)).sort((a, b) => b.submitted.localeCompare(a.submitted))
     });
   }
@@ -118,7 +132,7 @@ export async function buildData() {
     });
     boards.push({ id: course.id, name: course.name, world: course.world, runs: entries.length, spoiler: course.spoiler === true });
     // Where the runs went, drawn under the course's flags.
-    await write(`data/boards/${course.id}.json`, { course, runs: entries, heatmap: buildHeatmap(runs.map((run) => run.voyage).filter((voyage) => voyage?.points?.length)) });
+    await write(`data/boards/${course.id}.json`, { course, runs: entries, heatmap: buildHeatmap(runs.map((run) => run.voyage).filter((voyage) => voyage?.points?.length), islandsByWorld.get(course.world) ?? ISLANDS) });
   }
   boards.sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name));
   await write("data/courses.json", boards);

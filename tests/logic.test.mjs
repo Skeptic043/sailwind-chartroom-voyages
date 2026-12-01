@@ -168,6 +168,32 @@ test("heatmaps fill the cells between readings and keep nearby lanes apart when 
   assert.equal(buildHeatmap([gap]).levels[0].cells["152,5"], undefined);
 });
 
+test("heatmaps separate legs to or from secret islands into spoilerCells", () => {
+  const islands = [
+    { id: "normal-a", lat: 30.0, lon: 1.0, secret: false, reachDeg: 0.1 },
+    { id: "normal-b", lat: 31.0, lon: 1.0, secret: false, reachDeg: 0.1 },
+    { id: "secret-c", lat: 32.0, lon: 1.0, secret: true, reachDeg: 0.1 }
+  ];
+  const voyage = {
+    points: [
+      { t: 0, lat: 30.0, lon: 1.0 },
+      { t: 1, lat: 30.5, lon: 1.0 },
+      { t: 2, lat: 31.0, lon: 1.0 },
+      { t: 3, lat: 31.5, lon: 1.0 },
+      { t: 4, lat: 32.0, lon: 1.0 }
+    ]
+  };
+  const [coarse] = buildHeatmap([voyage], islands).levels;
+  // Normal leg (30.5, 1.0) is in cells, not spoilerCells.
+  const normalKey = `${Math.floor(30.5 / coarse.cellDegrees)},${Math.floor(1.0 / coarse.cellDegrees)}`;
+  const spoilerKey = `${Math.floor(31.5 / coarse.cellDegrees)},${Math.floor(1.0 / coarse.cellDegrees)}`;
+  assert.equal(coarse.cells[normalKey], 1);
+  assert.equal(coarse.spoilerCells?.[normalKey], undefined);
+  // Leg to secret island (31.5, 1.0) is in spoilerCells, not cells.
+  assert.equal(coarse.cells[spoilerKey], undefined);
+  assert.equal(coarse.spoilerCells?.[spoilerKey], 1);
+});
+
 test("a voyage file is read safely and the same trip shared twice is noticed", () => {
   assert.throws(() => parseVoyage({ format: "x" }), /isn't a route file/);
   assert.throws(() => parseVoyage({ format: "sailwind-voyage", version: 9 }), /newer Chartroom/);
