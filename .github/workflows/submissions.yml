@@ -2,7 +2,7 @@ name: Submissions
 
 on:
   issues:
-    types: [opened, edited]
+    types: [opened, edited, labeled]
 
 permissions:
   contents: write
@@ -26,6 +26,7 @@ jobs:
       github.event.issue.state_reason != 'completed' &&
       (
         github.event.action == 'opened' ||
+        github.event.action == 'labeled' ||
         (
           github.event.action == 'edited' &&
           github.event.changes.body != null &&
