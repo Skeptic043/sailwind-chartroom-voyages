@@ -308,3 +308,11 @@ test("sparse tracks count checkpoints when a sailing leg crosses through a mark 
   });
   assert.equal(checkRun(courseWithSmallMarks, gapped).ok, false);
 });
+
+test("a shared voyage keeps its game's Terra Incognita islands", () => {
+  const points = [{ t: 1, lat: 30, lon: 1 }, { t: 2, lat: 30.1, lon: 1.1 }];
+  const terraIncognita = { seed: 42, version: "0.1.2", islands: [{ id: "terra incognita Atoll (route) #12", prefab: "atoll_17", yaw: 90, lat: 31, lon: 2 }, { id: "bad", lat: "x", lon: 2 }] };
+  const voyage = parseVoyage({ format: "sailwind-voyage", version: 1, world: { kind: "vanilla" }, points, terraIncognita });
+  assert.deepEqual(voyage.terraIncognita, { ...terraIncognita, islands: [terraIncognita.islands[0]] });
+  assert.equal("terraIncognita" in parseVoyage({ format: "sailwind-voyage", version: 1, points }), false);
+});
