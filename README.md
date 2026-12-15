@@ -6,7 +6,7 @@ Publish your Sailwind worlds and routes and explore their heatmaps, or race othe
 
 ## Getting started
 
-You can browse the site without installing anything. To publish routes and race runs, you need a GitHub account, [Sailwind Chartroom](https://github.com/Skeptic043/sailwind-chartroom/releases/latest), and [Voyage Recorder](https://github.com/Skeptic043/sailwind-voyage-recorder/releases/latest) recording while you sail. Every upload is posted as a GitHub issue.
+Chartroom Voyages lets you browse and view races, leaderboards, and worlds uploaded by other players using Chartroom or [Voyage Recorder](https://github.com/Skeptic043/sailwind-voyage-recorder). To publish routes and race runs, you need a GitHub account and [Voyage Recorder](https://github.com/Skeptic043/sailwind-voyage-recorder) recording while you sail; you can submit either directly in game using the boards at each capital city's office, or through [Sailwind Chartroom](https://github.com/Skeptic043/sailwind-chartroom). Every upload is posted as a GitHub issue using a scoped GitHub App token that can only open and view issues on this repository.
 
 ## How it works
 
@@ -18,6 +18,12 @@ You can browse the site without installing anything. To publish routes and race 
 ## Fair play
 
 Times are self-reported, and the races are for fun. The checks are meant to catch honest mistakes, such as forgetting to turn off a mod, rather than deliberate cheating. Every upload is tied to a GitHub account, and uploads that break the rules or spoil the fun are removed.
+
+## Companion tools
+
+![Sailwind Chartroom ecosystem](https://raw.githubusercontent.com/Skeptic043/sailwind-chartroom-voyages/main/assets/ecosystem.png)
+
+[Chartroom at Sea](https://github.com/Skeptic043/Chartroom-at-Sea) · [Voyage Recorder](https://github.com/Skeptic043/sailwind-voyage-recorder) · [Sailwind Chartroom](https://github.com/Skeptic043/sailwind-chartroom)
 
 ## Credits
 
