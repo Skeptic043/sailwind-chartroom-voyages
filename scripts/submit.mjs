@@ -4,7 +4,7 @@
 // only fetched from GitHub's own attachment hosts, and sizes are capped.
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { parseVoyage, overlaps, storedVoyage } from "../lib/voyage.mjs";
+import { normalizeTimestamps, parseVoyage, overlaps, storedVoyage } from "../lib/voyage.mjs";
 import { worldFromGeneratorLink, worldFromXml, worldKey, worldSettings } from "../lib/world.mjs";
 import { validateCourse } from "../lib/course.mjs";
 import { checkRun } from "../lib/race.mjs";
@@ -14,7 +14,19 @@ const base = () => process.env.VOYAGES_ROOT ? pathToFileURL(`${process.env.VOYAG
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ATTACHMENT = /https:\/\/github\.com\/(?:user-attachments\/files\/\d+\/[^\s)\]]+|[\w.-]+\/[\w.-]+\/files\/\d+\/[^\s)\]]+)/;
 
-// Issue forms write each field as "### Label" followed by its value; an empty field is "_No response_".
+const SUBMISSION_KINDS = ["share-voyage", "enter-race", "create-course", "feature-world"];
+const TOP_LINE_SUBMISSION = /^Submission:\s*(share-voyage|enter-race|create-course|feature-world)\b/i;
+
+// Submission type from issue labels, or from a top-line "Submission: <kind>" header for unlabeled API issues.
+export function submissionKind(labels, body) {
+  const list = Array.isArray(labels) ? labels : [];
+  for (const kind of SUBMISSION_KINDS) {
+    if (list.includes(kind)) return kind;
+  }
+  const firstLine = String(body ?? "").trimStart().split(/\r?\n/, 1)[0] ?? "";
+  const match = TOP_LINE_SUBMISSION.exec(firstLine);
+  return match ? match[1].toLowerCase() : null;
+}
 export function formFields(body) {
   const fields = {};
   const parts = String(body ?? "").split(/^### /m).slice(1);
@@ -189,7 +201,7 @@ async function shareVoyage(voyage, { id, submitter, submitted, title = "" }, dec
   if (existing.some((other) => overlaps(other, voyage) || sameUnnamedRun(other, voyage))) {
     throw new Error("This route, or part of it, has already been published.");
   }
-  const { worldDeclared: _ignored, ...rest } = voyage;
+  const { worldDeclared: _ignored, ...rest } = normalizeTimestamps(voyage, "strip");
   const name = rest.name || fallbackRouteName(title);
   await writeJson(`voyages/${key}/${id}.json`, storedVoyage({
     ...rest,
@@ -222,7 +234,7 @@ async function enterRace(voyage, courseId, alsoShare, context) {
   const worldNotes = !key ? ["world-not-recorded"] : voyage.worldDeclared === true ? ["world-declared"] : [];
   const notes = [...worldNotes, ...(checked.notes ?? [])];
   const result = { ...checked, ...(notes.length && { notes }) };
-  const { worldDeclared: _ignored, ...rest } = voyage;
+  const { worldDeclared: _ignored, ...rest } = normalizeTimestamps(voyage, "relative");
   await writeJson(`runs/${course.id}/${context.id}.json`, {
     id: context.id,
     submitter: context.submitter,
@@ -331,27 +343,28 @@ export async function handle({ number, labels, title = "", body, submitter, site
   if (labels.includes("accepted") || await hasAcceptedSubmission(context.id)) {
     throw Object.assign(new Error("This submission has already been accepted."), { alreadyAccepted: true });
   }
-  if (labels.includes("share-voyage")) {
+  const kind = submissionKind(labels, body);
+  if (kind === "share-voyage") {
     const voyage = await voyageFromField(fields["Route file"] ?? fields["Voyage file"]);
     const declaredWorld = declaredWorldFromFields(fields);
     const { key, worldDeclared } = await shareVoyage(voyage, context, declaredWorld);
     const declaredNote = worldDeclared ? " It's marked as using a player-declared world." : "";
     return `Thanks! Your route is now on [its world's page](${site}#world/${key}).${declaredNote}`;
   }
-  if (labels.includes("enter-race")) {
+  if (kind === "enter-race") {
     const courseId = fields["Course id"] ?? "";
     const alsoShare = /\[x\]/i.test(fields["Heatmap"] ?? "");
     const result = await enterRace(await voyageFromField(fields["Run file"] ?? fields["Voyage file"]), courseId, alsoShare, context);
     const unshared = result.notShared ? " It wasn't added to the heatmap, because the recording doesn't say which world it was sailed in." : "";
     return `Accepted: ${hours(result.gameHours)} of game time from ${plain(result.startedFrom)}. See [the board](${site}#course/${encodeURIComponent(result.courseId)}).${unshared}`;
   }
-  if (labels.includes("create-course")) {
+  if (kind === "create-course") {
     const { course, updated } = await createCourse(fields["Race"] ?? fields["Course"], context);
     return updated
       ? `Your race has been updated (v${course.version}): [${plain(course.name)}](${site}#course/${course.id}).`
       : `Your race is live: [${plain(course.name)}](${site}#course/${course.id}).`;
   }
-  if (labels.includes("feature-world")) {
+  if (kind === "feature-world") {
     const { key, name } = await featureWorld(fields, context);
     return `${plain(name)} is now published: [its page](${site}#world/${key}).`;
   }
@@ -361,22 +374,26 @@ export async function handle({ number, labels, title = "", body, submitter, site
 // Run by the workflow.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const resultPath = process.env.RESULT_PATH ?? "result.json";
+  const labels = JSON.parse(process.env.ISSUE_LABELS ?? "[]");
+  const body = process.env.ISSUE_BODY ?? "";
+  const kind = submissionKind(labels, body);
   let result;
   try {
     const message = await handle({
       number: Number(process.env.ISSUE_NUMBER),
-      labels: JSON.parse(process.env.ISSUE_LABELS ?? "[]"),
+      labels,
       title: process.env.ISSUE_TITLE ?? "",
-      body: process.env.ISSUE_BODY ?? "",
+      body,
       submitter: String(process.env.ISSUE_USER ?? "").slice(0, 60),
       site: process.env.SITE_URL ?? ""
     });
-    result = { ok: true, message };
+    result = { ok: true, ...(kind && { kind }), message };
   } catch (error) {
     result = error?.alreadyAccepted
-      ? { ok: false, alreadyAccepted: true, message: "This submission has already been accepted." }
+      ? { ok: false, alreadyAccepted: true, ...(kind && { kind }), message: "This submission has already been accepted." }
       : {
           ok: false,
+          ...(kind && { kind }),
           message: `This submission wasn't accepted: ${plain(error.message)}\n\nYou can fix this by editing your first post above (click \`...\` > \`Edit\`) — it will be checked again automatically without opening a new issue.`
         };
   }

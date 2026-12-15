@@ -396,3 +396,36 @@ test("original course author can update their race in place with edit history", 
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+test("unlabeled API issues use top-line Submission header, and stored timestamps are scrubbed", async () => {
+  const folder = await scratch();
+  try {
+    const ports = ["firefish/kicia_bay", "alankh/gold_rock_city", "aestrin/fort_aestrin", "emerald/dragon_cliffs"].map(islandById);
+    const shared = voyageFile(ports.slice(0, 2), { game: "aaaa1111aaaa1111" });
+    const sharedReply = await handle({
+      number: 60,
+      labels: [],
+      body: `Submission: share-voyage\n\n${form({ "Route file": pasted(shared) })}`,
+      submitter: "api-sailor"
+    });
+    assert.match(sharedReply, /#world\/vanilla/);
+    const storedShared = JSON.parse(await readFile(join(folder, "voyages", "vanilla", "60.json"), "utf8"));
+    assert.ok(storedShared.points.every((point) => !("utc" in point)), "shared voyage strips wall-clock utc");
+
+    const raceRun = voyageFile(ports, { game: "bbbb2222bbbb2222" });
+    const raceReply = await handle({
+      number: 61,
+      labels: [],
+      body: `Submission: enter-race\n\n${form({ "Course id": "shipyard-tour", "Run file": pasted(raceRun), Heatmap: "- [x] Also count this run" })}`,
+      submitter: "api-racer"
+    });
+    assert.match(raceReply, /Accepted/);
+    const storedRun = JSON.parse(await readFile(join(folder, "runs", "shipyard-tour", "61.json"), "utf8"));
+    assert.equal(storedRun.voyage.points[0].utc, 0, "stored race run shifts utc to start at 0");
+    assert.ok(storedRun.irlSeconds > 0, "real-time race duration is preserved");
+    const storedHeatmapCopy = JSON.parse(await readFile(join(folder, "voyages", "vanilla", "61-shared.json"), "utf8"));
+    assert.ok(storedHeatmapCopy.points.every((point) => !("utc" in point)), "heatmap copy strips utc");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});

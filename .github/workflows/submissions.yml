@@ -20,7 +20,11 @@ jobs:
         contains(github.event.issue.labels.*.name, 'share-voyage') ||
         contains(github.event.issue.labels.*.name, 'enter-race') ||
         contains(github.event.issue.labels.*.name, 'create-course') ||
-        contains(github.event.issue.labels.*.name, 'feature-world')
+        contains(github.event.issue.labels.*.name, 'feature-world') ||
+        startsWith(github.event.issue.body, 'Submission: share-voyage') ||
+        startsWith(github.event.issue.body, 'Submission: enter-race') ||
+        startsWith(github.event.issue.body, 'Submission: create-course') ||
+        startsWith(github.event.issue.body, 'Submission: feature-world')
       ) &&
       !contains(github.event.issue.labels.*.name, 'accepted') &&
       github.event.issue.state_reason != 'completed' &&
@@ -66,6 +70,10 @@ jobs:
           RESULT_PATH: ${{ runner.temp }}/result.json
           GH_TOKEN: ${{ github.token }}
         run: |
+          KIND="$(jq -r '.kind // empty' "$RESULT_PATH")"
+          if [ -n "$KIND" ]; then
+            gh issue edit "$ISSUE_NUMBER" --add-label "$KIND" || true
+          fi
           if [ "$(jq -r .ok "$RESULT_PATH")" = "true" ]; then
             node scripts/build-data.mjs
             git config user.name "github-actions[bot]"
